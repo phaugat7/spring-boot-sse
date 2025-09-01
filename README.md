@@ -16,18 +16,307 @@ A modern Spring Boot application providing Server-Sent Events (SSE) for real-tim
 
 ```
 src/main/java/com/imachine/notification/
-├── iMachineNotificationApplication.java   # Main application class
+├── iMachineNotificationApplication.java   # Main Spring Boot application entry point
 ├── model/
-│   └── iMachineNotification.java          # Notification data model
+│   └── iMachineNotification.java          # Data model for notifications
 ├── service/
-│   ├── SSEConnectionManager.java          # SSE connection management
-│   └── SSENotificationService.java        # Notification broadcasting service
+│   ├── SSEConnectionManager.java          # Manages SSE connections and broadcasting
+│   └── SSENotificationService.java        # High-level notification service layer
 ├── controller/
-│   └── SSEController.java                 # REST endpoints for SSE
+│   └── SSEController.java                 # REST API endpoints for notifications
 └── config/
-    ├── ScheduledTasks.java                # Heartbeat and maintenance tasks
-    └── WebConfig.java                     # Web and CORS configuration
+    ├── ScheduledTasks.java                # Background tasks (heartbeat, cleanup)
+    └── WebConfig.java                     # Web configuration (CORS, async support)
 ```
+
+## File-by-File Explanation
+
+### Core Application Files
+
+#### `build.gradle`
+**Purpose**: Gradle build configuration file  
+**Why Created**: Defines project dependencies, Java version, and build tasks. Essential for managing Spring Boot dependencies and building the application.
+**Key Features**:
+- Spring Boot 3.2.1 with Java 17 compatibility
+- Web, validation, and actuator starters
+- Development tools for hot reloading
+
+#### `application.yml`
+**Purpose**: Spring Boot configuration file  
+**Why Created**: Centralizes all application settings in a readable YAML format instead of properties files.
+**Key Configurations**:
+- Server port and Tomcat settings
+- Jackson JSON serialization settings
+- Logging configuration with file output
+- Actuator endpoints for monitoring
+
+### Java Application Files
+
+#### `iMachineNotificationApplication.java`
+**Purpose**: Main Spring Boot application entry point  
+**Why Created**: Required bootstrap class that starts the Spring application context and enables async/scheduling features.
+**Key Annotations**:
+- `@SpringBootApplication`: Combines configuration, component scan, and auto-configuration
+- `@EnableAsync`: Enables asynchronous method execution
+- `@EnableScheduling`: Enables scheduled task execution for heartbeat system
+
+#### `model/iMachineNotification.java`
+**Purpose**: Immutable data model representing iMachine notifications  
+**Why Created**: 
+- Defines the structure of notifications sent from iMachine devices
+- Uses modern Java Records for immutability and reduced boilerplate
+- Provides factory methods for creating different types of notifications
+- Includes validation annotations for data integrity
+
+**Key Features**:
+- JSON serialization/deserialization support
+- Automatic priority determination based on message content
+- Nested records for metadata organization
+- Enums for type safety (NotificationType, NotificationPriority)
+
+#### `service/SSEConnectionManager.java`
+**Purpose**: Low-level SSE connection lifecycle management  
+**Why Created**: 
+- Abstracts complex SSE connection handling from business logic
+- Manages connection pools for both global and workstation-specific streams
+- Implements automatic cleanup of dead/timeout connections
+- Provides thread-safe operations for concurrent access
+
+**Key Responsibilities**:
+- Creating and configuring SseEmitter instances
+- Setting up connection callbacks (completion, timeout, error)
+- Broadcasting messages to multiple connections efficiently
+- Maintaining connection statistics and health monitoring
+- Automatic removal of failed connections
+
+#### `service/SSENotificationService.java`
+**Purpose**: High-level business logic for notification management  
+**Why Created**:
+- Provides clean API for sending notifications without dealing with SSE internals
+- Handles JSON serialization/deserialization
+- Implements business rules for notification routing
+- Centralizes error handling and logging
+
+**Key Features**:
+- Sends notifications to all connected clients
+- Sends targeted notifications to specific workstations
+- Custom event broadcasting capability
+- Comprehensive error handling and logging
+
+#### `controller/SSEController.java`
+**Purpose**: REST API endpoints for notification system  
+**Why Created**:
+- Exposes SSE streaming endpoints for clients to connect
+- Provides REST APIs for sending notifications programmatically
+- Handles HTTP-level concerns (CORS, validation, error responses)
+- Includes testing endpoints for development and debugging
+
+**API Endpoints Provided**:
+- `GET /stream`: Global SSE subscription
+- `GET /stream/workstation/{id}`: Workstation-specific SSE subscription
+- `POST /send`: Send notification to all clients
+- `POST /send/workstation/{id}`: Send to specific workstation
+- `GET /stats`: Connection statistics
+- `POST /test/{type}`: Send test notifications
+
+#### `config/ScheduledTasks.java`
+**Purpose**: Background maintenance and monitoring tasks  
+**Why Created**:
+- Implements heartbeat mechanism to keep connections alive
+- Provides periodic health checks and statistics logging
+- Enables proactive connection cleanup
+- Supports monitoring and observability
+
+**Scheduled Tasks**:
+- Heartbeat every 30 seconds to detect dead connections
+- Connection statistics logging every minute
+- Automatic cleanup of stale connections
+
+#### `config/WebConfig.java`
+**Purpose**: Web layer configuration for Spring MVC  
+**Why Created**:
+- Configures CORS settings for cross-origin requests (essential for Angular/React clients)
+- Sets up async support with proper timeout values
+- Optimizes for SSE streaming requirements
+
+### Configuration Files
+
+#### `Dockerfile`
+**Purpose**: Docker containerization configuration  
+**Why Created**: 
+- Enables containerized deployment for consistency across environments
+- Uses OpenJDK 17 slim image for optimal size and security
+- Configures proper working directory and port exposure
+**Benefits**: Easy deployment, environment consistency, scalability
+
+#### `docker-compose.yml`
+**Purpose**: Multi-container application orchestration  
+**Why Created**:
+- Simplifies deployment with single command (`docker-compose up`)
+- Manages environment variables and volume mounts
+- Configures restart policies for production reliability
+**Use Case**: Local development and simple production deployments
+
+#### `application-production.yml`
+**Purpose**: Production-specific configuration overrides  
+**Why Created**:
+- Optimizes settings for production environment
+- Disables development features (pretty-printing, verbose logging)
+- Configures compression and thread pool optimization
+- Sets up proper log rotation and file management
+
+## Architectural Design Decisions
+
+### Why Server-Sent Events (SSE)?
+
+**SSE was chosen over WebSockets because**:
+- **Simpler Implementation**: SSE is unidirectional (server-to-client), perfect for notifications
+- **Better Browser Support**: Native browser support with automatic reconnection
+- **HTTP/2 Friendly**: Works well with HTTP/2 multiplexing
+- **Firewall Friendly**: Uses standard HTTP, fewer network issues
+- **Built-in Reconnection**: Automatic retry mechanism in browsers
+
+### Why Spring Boot 3.2 + Java 17?
+
+**Modern Technology Stack Benefits**:
+- **Records**: Immutable data models with less boilerplate
+- **Pattern Matching**: Cleaner switch expressions
+- **Virtual Threads**: Better scalability (future upgrade path)
+- **Native Image**: GraalVM compilation support
+- **Security**: Latest security patches and features
+
+### Why Separate Connection Manager?
+
+**Separation of Concerns**:
+- **SSEConnectionManager**: Handles low-level SSE mechanics
+- **SSENotificationService**: Manages business logic
+- **Benefits**: Easier testing, better maintainability, clear responsibilities
+
+### Why Thread-Safe Collections?
+
+**Concurrent Access Requirements**:
+- `CopyOnWriteArrayList`: Optimized for read-heavy operations (broadcasting)
+- `ConcurrentHashMap`: Thread-safe workstation mapping
+- `AtomicLong`: Safe connection ID generation
+- **Reason**: Multiple threads sending notifications simultaneously
+
+## Integration Architecture
+
+### How iMachine Devices Connect
+
+```
+iMachine Device → HTTP POST → Spring Boot → SSE Broadcast → Angular/React UI
+                                    ↓
+                              Connection Manager
+                                    ↓
+                              WebSocket Alternative
+```
+
+### Connection Flow Explanation
+
+1. **Device Integration**: iMachine devices send HTTP POST requests with notification data
+2. **Validation**: Spring Boot validates incoming data using Bean Validation
+3. **Processing**: Notification service processes and routes messages
+4. **Broadcasting**: Connection manager sends to appropriate SSE streams
+5. **Client Reception**: Angular/React clients receive real-time notifications
+
+### Why This Architecture Works
+
+**Scalability**: 
+- Stateless HTTP for device integration
+- Efficient SSE for real-time delivery
+- Thread-safe concurrent handling
+
+**Reliability**:
+- Automatic connection cleanup
+- Heartbeat mechanism
+- Graceful error handling
+
+**Maintainability**:
+- Clear separation of concerns
+- Comprehensive logging
+- Well-defined APIs
+
+## Common Use Cases
+
+### Production Line Monitoring
+```java
+// Device sends detection notification
+POST /api/notifications/send
+{
+  "deviceId": "IMACHINE-LINE-A-001",
+  "message": "Quality check completed - PASS",
+  "type": "DETECTION",
+  "metadata": {
+    "orderId": "ORD-2024-001",
+    "location": "Production Line A"
+  }
+}
+```
+
+### Critical Alert Handling
+```java
+// Device sends urgent alert to specific workstation
+POST /api/notifications/send/workstation/CONTROL-ROOM-01
+{
+  "deviceId": "IMACHINE-SENSOR-003",
+  "message": "Temperature threshold exceeded - CRITICAL",
+  "type": "ALERT",
+  "priority": "CRITICAL"
+}
+```
+
+### System Status Updates
+```java
+// Device sends routine status update
+POST /api/notifications/send
+{
+  "deviceId": "IMACHINE-SYSTEM-MONITOR",
+  "message": "Daily maintenance check completed",
+  "type": "INFO",
+  "priority": "LOW"
+}
+```
+
+## Development Workflow
+
+### Local Development Setup
+
+1. **Prerequisites Setup**: Install Java 17, Gradle 8.0+
+2. **Project Creation**: Initialize Spring Boot project with dependencies
+3. **Configuration**: Set up application.yml with development settings
+4. **Implementation**: Create classes in logical order (models → services → controllers)
+5. **Testing**: Write unit tests for each component
+6. **Integration Testing**: Test SSE connections and API endpoints
+
+### File Creation Order (Recommended)
+
+1. **build.gradle** - Set up dependencies first
+2. **application.yml** - Configure basic settings
+3. **iMachineNotificationApplication.java** - Bootstrap application
+4. **iMachineNotification.java** - Define data model
+5. **SSEConnectionManager.java** - Core SSE functionality
+6. **SSENotificationService.java** - Business logic layer
+7. **SSEController.java** - REST API endpoints
+8. **WebConfig.java** - Web configuration
+9. **ScheduledTasks.java** - Background maintenance
+
+### Testing Strategy
+
+**Unit Tests**: Test each class in isolation
+- Mock dependencies using Mockito
+- Test business logic and edge cases
+- Verify error handling
+
+**Integration Tests**: Test complete workflows
+- Test SSE connection establishment
+- Verify notification broadcasting
+- Test API endpoints end-to-end
+
+**Load Tests**: Simulate production load
+- Test concurrent connections
+- Measure memory usage
+- Verify performance under stress
 
 ## Quick Start
 
